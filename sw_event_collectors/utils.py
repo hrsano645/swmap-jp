@@ -3,8 +3,11 @@
 各モジュールで共通して使用される機能を提供
 """
 
+import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 
 def convert_to_jst(utc_time: str) -> str:
@@ -29,7 +32,7 @@ def convert_to_jst(utc_time: str) -> str:
         return jst.isoformat()
     except (ValueError, TypeError) as e:
         # 具体的な例外をキャッチして、予期しないエラーを隠さない
-        print(f"日時変換エラー: {e}, 入力値: {utc_time}")
+        logger.warning(f"日時変換エラー: {e}, 入力値: {utc_time}")
         return str(utc_time)
 
 
@@ -55,5 +58,5 @@ def determine_event_type(start_date: str, end_date: str) -> str:
         else:
             return "その他"  # 3日間以外
     except (ValueError, TypeError) as e:
-        print(f"イベント種類判定エラー: {e}")
+        logger.warning(f"イベント種類判定エラー: {e}")
         return "その他"  # エラー時はデフォルト

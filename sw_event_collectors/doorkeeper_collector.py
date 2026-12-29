@@ -3,11 +3,14 @@ Doorkeeperイベント収集クラス
 Doorkeeper APIからStartup Weekendイベント情報を取得
 """
 
+import logging
 import httpx
 from typing import List, Dict, Optional
 
 from .base_collector import BaseCollector
 from .config import Config
+
+logger = logging.getLogger(__name__)
 
 
 class DoorkeeperCollector(BaseCollector):
@@ -21,34 +24,34 @@ class DoorkeeperCollector(BaseCollector):
         doorkeeper_events = []
 
         if not self.config.has_doorkeeper_api_key:
-            print(
+            logger.warning(
                 "⚠️ Doorkeeper API KEYが設定されていません。Doorkeeperのデータ収集をスキップします。"
             )
             return doorkeeper_events
 
         try:
-            print("📡 Doorkeeperからイベント情報を取得中...")
+            logger.info("📡 Doorkeeperからイベント情報を取得中...")
 
             # APIリクエスト設定
             api_url = "https://api.doorkeeper.jp/events"
             params = {"q": "Startup Weekend", "per_page": 100, "sort": "starts_at"}
             headers = {"Authorization": f"Bearer {self.config.doorkeeper_api_key}"}
 
-            print(f"🔗 リクエストURL: {api_url}")
-            print(f"🔍 検索パラメータ: {params}")
+            logger.info(f"🔗 リクエストURL: {api_url}")
+            logger.info(f"🔍 検索パラメータ: {params}")
 
             # APIからデータを取得
             response = httpx.get(api_url, params=params, headers=headers)
-            print(f"📡 HTTP ステータス: {response.status_code}")
+            logger.info(f"📡 HTTP ステータス: {response.status_code}")
 
             response.raise_for_status()
 
             events_data = response.json()
-            print(f"🔍 Doorkeeper API応答: {len(events_data)} 件のイベントを受信")
+            logger.info(f"🔍 Doorkeeper API応答: {len(events_data)} 件のイベントを受信")
 
             # デバッグ: 最初の数件のイベント構造を確認
             if events_data and len(events_data) > 0:
-                print(
+                logger.info(
                     f"📋 最初のイベントの構造例: {list(events_data[0].keys()) if events_data[0] else 'Empty'}"
                 )
 
@@ -56,12 +59,12 @@ class DoorkeeperCollector(BaseCollector):
                 # 元のスクリプトと同じ構造: event["event"] でアクセス
                 event = event_wrapper.get("event", {})
                 if not event:
-                    print(
+                    logger.info(
                         f"📋 [{i + 1}/{len(events_data)}] 空のイベントデータをスキップ"
                     )
                     continue
 
-                print(
+                logger.info(
                     f"📋 [{i + 1}/{len(events_data)}] 処理中イベント: {event.get('title', 'タイトル不明')}"
                 )
 
@@ -126,21 +129,23 @@ class DoorkeeperCollector(BaseCollector):
                     }
 
                     doorkeeper_events.append(event_info)
-                    print(f"✓ Startup Weekendイベントとして追加: {event_title}")
+                    logger.info(f"✓ Startup Weekendイベントとして追加: {event_title}")
                 else:
-                    print(
+                    logger.info(
                         f"⏭️ Startup Weekend以外のイベントとしてスキップ: {event_title}"
                     )
 
-            print(
+            logger.info(
                 f"✅ Doorkeeperから {len(doorkeeper_events)} 件のStartup Weekendイベントを取得しました"
             )
 
+        except httpx.LocalProtocolError:
+            # 例外メッセージにAuthorizationヘッダーの値（APIキー）が含まれるため、内容は出力しない
+            logger.error(
+                "❌ Doorkeeperへのリクエストが不正です。DOORKEEPER_API_KEYの値を確認してください"
+            )
         except Exception as e:
-            print(f"❌ Doorkeeperからのデータ取得でエラーが発生しました: {e}")
-            import traceback
-
-            print(f"詳細エラー: {traceback.format_exc()}")
+            logger.exception(f"❌ Doorkeeperからのデータ取得でエラーが発生しました: {e}")
 
         return doorkeeper_events
 
@@ -153,7 +158,7 @@ class DoorkeeperCollector(BaseCollector):
             api_url = f"https://api.doorkeeper.jp/groups/{group_id}"
             headers = {"Authorization": f"Bearer {self.config.doorkeeper_api_key}"}
 
-            print(f"🏢 グループ情報取得中: Group ID {group_id}")
+            logger.info(f"🏢 グループ情報取得中: Group ID {group_id}")
 
             response = httpx.get(api_url, headers=headers, timeout=10)
             response.raise_for_status()
@@ -162,12 +167,12 @@ class DoorkeeperCollector(BaseCollector):
             group_name = group_data.get("group", {}).get("name", "")
 
             if group_name:
-                print(f"✓ グループ名取得成功: {group_name}")
+                logger.info(f"✓ グループ名取得成功: {group_name}")
                 return group_name
             else:
-                print(f"⚠️ グループ名が見つかりません: Group ID {group_id}")
+                logger.warning(f"⚠️ グループ名が見つかりません: Group ID {group_id}")
                 return None
 
         except Exception as e:
-            print(f"❌ グループ情報取得エラー (Group ID {group_id}): {e}")
+            logger.error(f"❌ グループ情報取得エラー (Group ID {group_id}): {e}")
             return None

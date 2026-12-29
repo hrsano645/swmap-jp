@@ -3,7 +3,10 @@
 複数ソースからのイベントデータをマージ・重複排除
 """
 
+import logging
 from typing import List, Dict
+
+logger = logging.getLogger(__name__)
 
 
 class EventProcessor:
@@ -13,7 +16,7 @@ class EventProcessor:
         self, doorkeeper_events: List[Dict], peatix_events: List[Dict]
     ) -> List[Dict]:
         """DoorkeeperとPeatixのイベントをマージ（重複はPeatix優先）"""
-        print("🔄 イベントデータをマージ中...")
+        logger.info("🔄 イベントデータをマージ中...")
 
         # Peatixイベントをベースにする
         merged_events = peatix_events.copy()
@@ -25,7 +28,7 @@ class EventProcessor:
             for i, peatix_event in enumerate(merged_events):
                 if self._is_duplicate_event(doorkeeper_event, peatix_event):
                     # 重複発見：Peatix優先なので何もしない
-                    print(
+                    logger.info(
                         f"🔄 重複イベントを検出（Peatix優先）: {peatix_event['イベント名']}"
                     )
                     is_duplicate = True
@@ -34,7 +37,7 @@ class EventProcessor:
             if not is_duplicate:
                 merged_events.append(doorkeeper_event)
 
-        print(f"✅ マージ完了: 合計 {len(merged_events)} 件のイベント")
+        logger.info(f"✅ マージ完了: 合計 {len(merged_events)} 件のイベント")
         return merged_events
 
     def _is_duplicate_event(self, event1: Dict, event2: Dict) -> bool:
