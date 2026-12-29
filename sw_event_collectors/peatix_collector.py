@@ -3,6 +3,7 @@ Peatixイベント収集クラス
 PeatixからStartup Weekendイベント情報をスクレイピング
 """
 
+import logging
 import re
 import time
 import httpx
@@ -23,6 +24,8 @@ from bs4 import BeautifulSoup
 from .base_collector import BaseCollector
 from .config import Config
 
+logger = logging.getLogger(__name__)
+
 
 class PeatixCollector(BaseCollector):
     """Peatixイベント収集クラス"""
@@ -37,17 +40,17 @@ class PeatixCollector(BaseCollector):
 
         try:
             if not self.setup_driver():
-                print(
+                logger.warning(
                     "⚠️ Seleniumドライバーの初期化に失敗しました。Peatixのデータ収集をスキップします。"
                 )
                 return peatix_events
 
-            print("📡 Peatixからイベント情報を取得中...")
+            logger.info("📡 Peatixからイベント情報を取得中...")
 
             collected_urls = set()
 
             for keyword in self.config.peatix_search_keywords:
-                print(f"🔍 キーワード '{keyword}' で検索中...")
+                logger.info(f"🔍 キーワード '{keyword}' で検索中...")
                 event_urls = self.search_events(keyword)
 
                 for url in event_urls:
@@ -57,10 +60,10 @@ class PeatixCollector(BaseCollector):
                         if event_details:
                             peatix_events.append(event_details)
 
-            print(f"✅ Peatixから {len(peatix_events)} 件のイベントを取得しました")
+            logger.info(f"✅ Peatixから {len(peatix_events)} 件のイベントを取得しました")
 
         except Exception as e:
-            print(f"❌ Peatixからのデータ取得でエラーが発生しました: {e}")
+            logger.error(f"❌ Peatixからのデータ取得でエラーが発生しました: {e}")
         finally:
             if self.driver:
                 self.driver.quit()
@@ -78,7 +81,7 @@ class PeatixCollector(BaseCollector):
             self.driver = webdriver.Chrome(service=service, options=options)
             return True
         except Exception as e:
-            print(f"❌ Seleniumドライバーの初期化に失敗しました: {e}")
+            logger.error(f"❌ Seleniumドライバーの初期化に失敗しました: {e}")
             return False
 
     def clean_url(self, url: str) -> str:
@@ -97,7 +100,7 @@ class PeatixCollector(BaseCollector):
                 encoded_keyword = quote_plus(keyword)
                 search_url = f"https://peatix.com/search?q={encoded_keyword}&country=JP&l.text=%E3%81%99%E3%81%B9%E3%81%A6%E3%81%AE%E5%A0%B4%E6%89%80&p={page}&size=20&v=3.4&tag_ids=&dr="
 
-                print(f"🔍 検索URL: {search_url}")
+                logger.info(f"🔍 検索URL: {search_url}")
                 self.driver.get(search_url)
 
                 # ページの読み込み待機 - イベントリストが表示されるまで待機
@@ -118,13 +121,13 @@ class PeatixCollector(BaseCollector):
                 event_list = soup.find("ul", class_="event-list")
 
                 if not event_list:
-                    print(f"ページ {page}: イベントリストが見つかりません")
+                    logger.info(f"ページ {page}: イベントリストが見つかりません")
                     break
 
                 # 各イベントのURLを抽出
                 events = event_list.find_all("li")
                 if not events:
-                    print(f"ページ {page}: イベントが見つかりません")
+                    logger.info(f"ページ {page}: イベントが見つかりません")
                     break
 
                 page_urls = []
@@ -139,10 +142,10 @@ class PeatixCollector(BaseCollector):
                             event_urls.append(clean_url)
 
                 if not page_urls:
-                    print(f"ページ {page}: 新しいイベントURLが見つかりません")
+                    logger.info(f"ページ {page}: 新しいイベントURLが見つかりません")
                     break
 
-                print(f"ページ {page}: {len(page_urls)}件のイベントを発見")
+                logger.info(f"ページ {page}: {len(page_urls)}件のイベントを発見")
 
                 # 次のページがあるかチェック
                 pagination = soup.find("ul", class_="pagination")
@@ -167,16 +170,16 @@ class PeatixCollector(BaseCollector):
                     break
 
             except Exception as e:
-                print(f"❌ Peatix検索でエラーが発生しました (ページ {page}): {e}")
+                logger.error(f"❌ Peatix検索でエラーが発生しました (ページ {page}): {e}")
                 break
 
-        print(f"キーワード '{keyword}' で合計 {len(event_urls)} 件のイベントを発見")
+        logger.info(f"キーワード '{keyword}' で合計 {len(event_urls)} 件のイベントを発見")
         return event_urls
 
     def extract_event_details(self, event_url: str) -> Optional[Dict]:
         """PeatixイベントページからJSONデータを抽出"""
         try:
-            print(f"📄 詳細取得中: {event_url}")
+            logger.info(f"📄 詳細取得中: {event_url}")
             self.driver.get(event_url)
             # イベント詳細ページの読み込み待機
             try:
@@ -200,7 +203,7 @@ class PeatixCollector(BaseCollector):
             view_event_url = self._extract_view_event_url(page_source)
 
             if view_event_url:
-                print(f"🔗 JSON API URL発見: {view_event_url}")
+                logger.info(f"🔗 JSON API URL発見: {view_event_url}")
                 json_data = self._fetch_event_json_data(view_event_url)
                 if json_data:
                     result, status = self._extract_event_details_from_json(
@@ -210,15 +213,15 @@ class PeatixCollector(BaseCollector):
                     if status == "success":
                         return result
                     elif status in ["duplicate", "no_keyword_match"]:
-                        print(f"⏭️ スキップ ({status}): {event_url}")
+                        logger.info(f"⏭️ スキップ ({status}): {event_url}")
                         return None
 
             # JSON APIで取得できない場合のフォールバック処理
-            print("📄 フォールバック: HTMLから直接抽出")
+            logger.info("📄 フォールバック: HTMLから直接抽出")
             return self._extract_from_html_fallback(page_source, event_url)
 
         except Exception as e:
-            print(
+            logger.error(
                 f"❌ Peatixイベント詳細の取得でエラーが発生しました ({event_url}): {e}"
             )
             return None
@@ -233,7 +236,7 @@ class PeatixCollector(BaseCollector):
                 return match.group(1)
             return None
         except Exception as e:
-            print(f"viewEventURL抽出エラー: {e}")
+            logger.warning(f"viewEventURL抽出エラー: {e}")
             return None
 
     def _fetch_event_json_data(self, view_event_url: str) -> Optional[Dict]:
@@ -246,7 +249,7 @@ class PeatixCollector(BaseCollector):
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            print(f"JSONデータ取得エラー ({view_event_url}): {e}")
+            logger.warning(f"JSONデータ取得エラー ({view_event_url}): {e}")
             return None
 
     def _extract_event_details_from_json(
@@ -325,7 +328,7 @@ class PeatixCollector(BaseCollector):
             }, "success"
 
         except Exception as e:
-            print(f"JSONからのイベント詳細抽出エラー: {e}")
+            logger.error(f"JSONからのイベント詳細抽出エラー: {e}")
             return None, "error"
 
     def _format_datetime(self, datetime_str: str) -> str:
@@ -364,7 +367,7 @@ class PeatixCollector(BaseCollector):
 
         for keyword in startup_keywords:
             if keyword in organizer_text:
-                print(
+                logger.info(
                     f"✓ 主催者名 '{organizer_name}' にキーワード '{keyword}' がマッチしました"
                 )
                 return True
@@ -373,12 +376,12 @@ class PeatixCollector(BaseCollector):
         event_name_text = event_name.lower()
         for keyword in startup_keywords:
             if keyword in event_name_text:
-                print(
+                logger.info(
                     f"✓ イベント名 '{event_name[:50]}...' にキーワード '{keyword}' がマッチしました"
                 )
                 return True
 
-        print(
+        logger.info(
             f"✗ キーワードマッチせず - イベント名: {event_name[:30]}..., 主催者: {organizer_name}"
         )
         return False
@@ -415,5 +418,5 @@ class PeatixCollector(BaseCollector):
             }
 
         except Exception as e:
-            print(f"HTMLフォールバック処理エラー: {e}")
+            logger.error(f"HTMLフォールバック処理エラー: {e}")
             return None

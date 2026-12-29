@@ -3,11 +3,14 @@
 各イベント収集クラスの共通処理を定義
 """
 
+import logging
 from abc import ABC, abstractmethod
 from typing import List, Dict
 
 from .config import Config
 from .utils import convert_to_jst, determine_event_type
+
+logger = logging.getLogger(__name__)
 
 
 class BaseCollector(ABC):
@@ -39,10 +42,10 @@ class BaseCollector(ABC):
         # キーワードマッチング
         for keyword in self.config.startup_weekend_keywords:
             if keyword.lower() in search_text:
-                print(
+                logger.info(
                     f"✓ キーワードマッチ: '{keyword}' in '{event_title[:50]}...'"
                 )
                 return True
 
-        print(f"✗ キーワード不一致: {event_title[:30]}...")
+        logger.info(f"✗ キーワード不一致: {event_title[:30]}...")
         return False
